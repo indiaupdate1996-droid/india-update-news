@@ -321,6 +321,7 @@ onAuthStateChanged(auth, async user => {
         document.getElementById('adminForm').classList.remove('hidden');
         document.getElementById('loginForm').classList.add('hidden');
         document.getElementById('adminStatus').textContent = 'लॉगिन सफल। प्रकाशित खबरें सभी पाठकों को दिखेंगी।';
+        startGeminiAutoRss();
       } else {
         document.getElementById('adminStatus').textContent =
           'इस अकाउंट को एडमिन अनुमति नहीं मिली है। Firebase Console में admins/' + user.uid + ' दस्तावेज़ में role = admin होना चाहिए।';
@@ -370,21 +371,12 @@ onAuthStateChanged(auth, async user => {
 
 // AI News Writer panel is statically placed in index.html for reliable visibility.
 const aiNewsGenerateButton = document.getElementById('aiNewsGenerate');
-aiNewsGenerateButton?.addEventListener('click', async () => {
-  const source = document.getElementById('aiNewsSource').value.trim();
-  const statusEl = document.getElementById('aiNewsStatus');
-  const metaEl = document.getElementById('aiNewsMeta');
-  if (!isAdmin || !auth.currentUser) {
-    statusEl.textContent = 'पहले एडमिन लॉगिन करें।';
-    return;
-  }
-  if (!source) {
-    statusEl.textContent = 'पहले स्रोत की खबर या मुख्य तथ्य पेस्ट करें।';
-    return;
-  }
-  aiNewsGenerateButton.disabled = true;
-  statusEl.textContent = 'AI खबर तैयार कर रहा है…';
-  metaEl.textContent = '';
+async function generateAiDraft(source, statusEl, metaEl) {
+  if (!isAdmin || !auth.currentUser) throw new Error('पहले एडमिन लॉगिन करें।');
+  if (!source) throw new Error('स्रोत की खबर खाली है।');
+  if (aiNewsGenerateButton) aiNewsGenerateButton.disabled = true;
+  if (statusEl) statusEl.textContent = 'Gemini AI खबर तैयार कर रहा है…';
+  if (metaEl) metaEl.textContent = '';
   try {
     const idToken = await auth.currentUser.getIdToken();
     const response = await fetch('https://round-grass-939e.indiaupdate1996.workers.dev/ai-news', {
@@ -393,30 +385,36 @@ aiNewsGenerateButton?.addEventListener('click', async () => {
       body: JSON.stringify({ source })
     });
     const result = await response.json();
-    if (!response.ok) throw new Error(result.error || `AI अनुरोध असफल (${response.status})`);
+    if (!response.ok) {
+      if (response.status === 429) localStorage.setItem('iu_gemini_cooldown_until', String(Date.now() + 60 * 60 * 1000));
+      throw new Error(result.error || `AI अनुरोध असफल (${response.status})`);
+    }
     const draft = result.article || result.news || result.output || result;
-    if (!draft.title || !draft.summary || !draft.body) throw new Error('AI का जवाब अधूरा है। दोबारा प्रयास करें।');
+    if (!draft.title || !draft.summary || !draft.body) throw new Error('AI का जवाब अधूरा है।');
     document.getElementById('newsTitle').value = draft.title;
     document.getElementById('newsSummary').value = draft.summary;
     document.getElementById('newsBody').value = draft.body;
-    if (draft.category) {
-      const categorySelect = document.getElementById('newsCategory');
-      if ([...categorySelect.options].some(o => o.value === draft.category)) categorySelect.value = draft.category;
-    }
+    const categorySelect = document.getElementById('newsCategory');
+    if (draft.category && categorySelect && [...categorySelect.options].some(o => o.value === draft.category)) categorySelect.value = draft.category;
     const details = [
       draft.seoTitle ? `SEO शीर्षक: ${draft.seoTitle}` : '',
       draft.keywords ? `कीवर्ड: ${Array.isArray(draft.keywords) ? draft.keywords.join(', ') : draft.keywords}` : '',
       draft.socialPost ? `सोशल पोस्ट: ${draft.socialPost}` : '',
       draft.imagePrompt ? `इमेज प्रॉम्प्ट: ${draft.imagePrompt}` : ''
     ].filter(Boolean).join('\n\n');
-    metaEl.textContent = details;
-    statusEl.textContent = 'ड्राफ्ट फ़ॉर्म में भर गया है। जाँच/संपादन करें; प्रकाशित करने के लिए नीचे मौजूदा Publish बटन दबाएँ।';
-  } catch (err) {
-    console.error('AI News Writer error:', err);
-    statusEl.textContent = err.message || 'AI खबर तैयार नहीं कर पाया।';
+    if (metaEl) metaEl.textContent = details;
+    if (statusEl) statusEl.textContent = 'Gemini ड्राफ्ट तैयार है। समीक्षा करके Publish करें।';
+    return draft;
   } finally {
-    aiNewsGenerateButton.disabled = false;
+    if (aiNewsGenerateButton) aiNewsGenerateButton.disabled = false;
   }
+}
+if (aiNewsGenerateButton) aiNewsGenerateButton.addEventListener('click', async () => {
+  const sourceField = document.getElementById('aiNewsSource');
+  const statusEl = document.getElementById('aiNewsStatus');
+  const metaEl = document.getElementById('aiNewsMeta');
+  try { await generateAiDraft(sourceField.value.trim(), statusEl, metaEl); }
+  catch (err) { console.error('Gemini AI News Writer error:', err); if (statusEl) statusEl.textContent = err.message || 'AI खबर तैयार नहीं कर पाया।'; }
 });
 
 document.getElementById('publishNews').onclick = async () => {
