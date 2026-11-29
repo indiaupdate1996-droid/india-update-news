@@ -416,7 +416,86 @@ if (aiNewsGenerateButton) aiNewsGenerateButton.addEventListener('click', async (
   try { await generateAiDraft(sourceField.value.trim(), statusEl, metaEl); }
   catch (err) { console.error('Gemini AI News Writer error:', err); if (statusEl) statusEl.textContent = err.message || 'AI खबर तैयार नहीं कर पाया।'; }
 });
+/* INDIA UPDATE — Gemini AI Photo Generator frontend add-on */
+(() => {
+  const adminForm = document.getElementById('adminForm');
+  const publishButton = document.getElementById('publishNews');
+  if (!adminForm || document.getElementById('aiImageStudio')) return;
 
+  const panel = document.createElement('section');
+  panel.id = 'aiImageStudio';
+  panel.style.cssText = 'margin:14px 0;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--soft)';
+  panel.innerHTML = `
+    <h3>🖼️ Gemini AI Photo Studio</h3>
+    <p>खबर की फोटो बनाने के लिए प्रॉम्प्ट लिखें। AI News Writer का इमेज प्रॉम्प्ट भी यहाँ इस्तेमाल कर सकते हैं।</p>
+    <textarea id="aiImagePrompt" rows="4" placeholder="फोटो में क्या दिखाना है? (उदाहरण: भारतीय स्कूल हॉस्टल का यथार्थवादी समाचार दृश्य...)" style="width:100%;box-sizing:border-box;padding:10px;border-radius:10px"></textarea>
+    <label style="display:block;margin:10px 0">फोटो का आकार
+      <select id="aiImageRatio" style="padding:9px;border-radius:8px;margin-left:8px">
+        <option value="16:9" selected>16:9 — News/Website</option><option value="9:16">9:16 — Shorts/Vertical</option><option value="1:1">1:1 — Square</option><option value="4:3">4:3</option><option value="3:4">3:4</option>
+      </select>
+    </label>
+    <button id="aiImageGenerate" type="button" class="read-btn">✨ AI से फोटो बनाएँ</button>
+    <p id="aiImageStatus" style="margin:8px 0;font-size:13px"></p>
+    <img id="aiImagePreview" alt="AI से बनी फोटो का पूर्वावलोकन" style="display:none;width:100%;max-height:420px;object-fit:contain;border-radius:12px;margin:8px 0;background:#111">
+    <div id="aiImageActions" style="display:none;gap:8px;flex-wrap:wrap">
+      <button id="aiImageAttach" type="button" class="read-btn">खबर में लगाएँ</button><button id="aiImageDownload" type="button" class="read-btn">फोटो डाउनलोड</button>
+    </div>`;
+  adminForm.insertBefore(panel, publishButton || null);
+
+  const promptField = panel.querySelector('#aiImagePrompt');
+  const status = panel.querySelector('#aiImageStatus');
+  const preview = panel.querySelector('#aiImagePreview');
+  const actions = panel.querySelector('#aiImageActions');
+  const generate = panel.querySelector('#aiImageGenerate');
+  let blob = null, blobUrl = '';
+
+  const meta = document.getElementById('aiNewsMeta');
+  if (meta) {
+    const match = meta.textContent.match(/इमेज प्रॉम्प्ट\s*:?\s*([^\n]+)/i);
+    if (match && match[1]) promptField.value = match[1].trim();
+  }
+
+  generate.addEventListener('click', async () => {
+    const prompt = promptField.value.trim() || [
+      document.getElementById('newsTitle')?.value,
+      document.getElementById('newsSummary')?.value,
+      document.getElementById('newsBody')?.value
+    ].filter(Boolean).join('\n');
+    if (!prompt) { status.textContent = 'पहले फोटो का विवरण/प्रॉम्प्ट लिखें।'; return; }
+    if (!auth.currentUser) { status.textContent = 'पहले एडमिन लॉगिन करें।'; return; }
+    generate.disabled = true; status.textContent = 'AI फोटो बना रहा है… इसमें कुछ समय लग सकता है।'; actions.style.display = 'none'; preview.style.display = 'none';
+    try {
+      const token = await auth.currentUser.getIdToken();
+      const response = await fetch('https://round-grass-939e.indiaupdate1996.workers.dev/ai-image', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ prompt, aspectRatio: panel.querySelector('#aiImageRatio').value })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
+      if (!data.image) throw new Error('AI से image data नहीं मिला।');
+      blob = await (await fetch(`data:${data.mimeType || 'image/png'};base64,${data.image}`)).blob();
+      if (blobUrl) URL.revokeObjectURL(blobUrl);
+      blobUrl = URL.createObjectURL(blob);
+      preview.src = blobUrl; preview.style.display = 'block'; actions.style.display = 'flex';
+      status.textContent = 'फोटो बन गई! अब खबर में लगाएँ या डाउनलोड करें।';
+    } catch (e) { status.textContent = e.message || 'फोटो बनाते समय त्रुटि हुई।'; }
+    finally { generate.disabled = false; }
+  });
+
+  panel.querySelector('#aiImageAttach').addEventListener('click', () => {
+    if (!blob) { status.textContent = 'पहले फोटो बनाएँ।'; return; }
+    const input = document.getElementById('newsImage');
+    if (!input) { status.textContent = 'खबर का फोटो फ़ील्ड नहीं मिला।'; return; }
+    const file = new File([blob], 'india-update-ai-image.png', { type: blob.type || 'image/png' });
+    const dt = new DataTransfer(); dt.items.add(file); input.files = dt.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    status.textContent = 'फोटो खबर के फोटो फ़ील्ड में लग गई। Publish से पहले preview जाँचें।';
+  });
+  panel.querySelector('#aiImageDownload').addEventListener('click', () => {
+    if (!blobUrl) return;
+    const a = document.createElement('a'); a.href = blobUrl; a.download = 'india-update-ai-photo.png'; a.click();
+  });
+})();
 document.getElementById('publishNews').onclick = async () => {
   if (!isAdmin) {
     alert('आपके अकाउंट को एडमिन अनुमति नहीं है।');
