@@ -744,4 +744,4 @@ async function startGeminiAutoRss() {
 }
 render();
 loadPublicRssFallback();
-
+const n = document.getElementById('newsNotice'); if (n) n.style.display = 'none';
