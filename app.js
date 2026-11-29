@@ -557,6 +557,13 @@ document.getElementById('publishNews').onclick = async () => {
     document.getElementById('newsTitle').value = '';
     document.getElementById('newsSummary').value = '';
     document.getElementById('newsBody').value = '';
+    document.getElementById('newsImage').value = '';
+const imgPrev = document.getElementById('imagePreview');
+if (imgPrev) { imgPrev.classList.add('hidden'); imgPrev.removeAttribute('src'); }
+const aiPrev = document.getElementById('aiImagePreview');
+if (aiPrev) { aiPrev.style.display = 'none'; aiPrev.removeAttribute('src'); }
+const aiAct = document.getElementById('aiImageActions');
+if (aiAct) aiAct.style.display = 'none';
     document.getElementById('adminStatus').textContent = 'खबर ऑनलाइन प्रकाशित हो गई। सभी पाठकों के पेज पर अपडेट आएगा।';
   } catch (err) {
     console.error(err);
