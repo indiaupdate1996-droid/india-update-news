@@ -450,10 +450,13 @@ if (aiNewsGenerateButton) aiNewsGenerateButton.addEventListener('click', async (
   let blob = null, blobUrl = '';
 
   const meta = document.getElementById('aiNewsMeta');
-  if (meta) {
-    const match = meta.textContent.match(/इमेज प्रॉम्प्ट\s*:?\s*([^\n]+)/i);
-    if (match && match[1]) promptField.value = match[1].trim();
-  }
+const syncPrompt = () => {
+  if (!meta) return;
+  const match = meta.textContent.match(/इमेज प्रॉम्प्ट\s*:?\s*([^\n]+)/i);
+  if (match && match[1]) promptField.value = match[1].trim();
+};
+syncPrompt();
+if (meta) new MutationObserver(syncPrompt).observe(meta, { childList: true, subtree: true, characterData: true });
 
   generate.addEventListener('click', async () => {
     const prompt = promptField.value.trim() || [
