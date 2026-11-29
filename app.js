@@ -404,6 +404,7 @@ async function generateAiDraft(source, statusEl, metaEl) {
     ].filter(Boolean).join('\n\n');
     if (metaEl) metaEl.textContent = details;
     if (statusEl) statusEl.textContent = 'Gemini ड्राफ्ट तैयार है। समीक्षा करके Publish करें।';
+    setTimeout(() => document.getElementById('aiImageGenerate')?.click(), 400);
     return draft;
   } finally {
     if (aiNewsGenerateButton) aiNewsGenerateButton.disabled = false;
@@ -481,6 +482,7 @@ if (meta) new MutationObserver(syncPrompt).observe(meta, { childList: true, subt
       blobUrl = URL.createObjectURL(blob);
       preview.src = blobUrl; preview.style.display = 'block'; actions.style.display = 'flex';
       status.textContent = 'फोटो बन गई! अब खबर में लगाएँ या डाउनलोड करें।';
+      panel.querySelector('#aiImageAttach').click();
     } catch (e) { status.textContent = e.message || 'फोटो बनाते समय त्रुटि हुई।'; }
     finally { generate.disabled = false; }
   });
@@ -716,7 +718,30 @@ document.getElementById('autoNewsBtn').onclick = async () => {
     btn.disabled = false;
   }
 };
+async function startGeminiAutoRss() {
+  if (!isAdmin || document.getElementById('newsTitle')?.value.trim()) return;
+  const statusEl = document.getElementById('aiNewsStatus');
+  if (statusEl) statusEl.textContent = 'ताज़ा RSS खबर लाई जा रही है…';
+  try {
+    const feed = 'https://news.google.com/rss?hl=hi&gl=IN&ceid=IN:hi';
+    const res = await fetch('https://api.rss2json.com/v1/api.json?rss_url=' + encodeURIComponent(feed));
+    const data = await res.json();
+    const done = JSON.parse(localStorage.getItem('iu_done_rss') || '[]');
+    const next = (data.items || []).find(it => it.title && !done.includes(it.title));
+    if (!next) { if (statusEl) statusEl.textContent = 'सभी ताज़ा RSS खबरें हो चुकी हैं।'; return; }
 
+    done.push(next.title);
+    localStorage.setItem('iu_done_rss', JSON.stringify(done.slice(-50)));
+
+    const title = next.title.replace(/\s-\s[^-]+$/, '').trim();
+    const summary = (next.description || next.content || '').replace(/<[^>]*>/g, '').trim();
+    document.getElementById('aiNewsSource').value =
+      `RSS NEWS — इसे सरल, मौलिक हिंदी में लिखें।\nशीर्षक: ${title}\nविवरण: ${summary}`;
+    document.getElementById('aiNewsGenerate')?.click();
+  } catch (e) {
+    if (statusEl) statusEl.textContent = 'RSS लोड नहीं हो सकी।';
+  }
+}
 render();
 loadPublicRssFallback();
 
